@@ -28,12 +28,16 @@ String longDate(DateTime d) {
 
 String monthName(int m) => isEn ? _monthsLongEn[m - 1] : _monthsLong[m - 1];
 
-/// "în 2 zile", "în 3 h 20 min", "a plecat".
-String countdown(DateTime target) {
-  final d = target.difference(DateTime.now());
+/// "în 3 zile", "mâine", "în 3 h 20 min", "a plecat". Days are calendar days.
+/// With [timed] false (departure time unknown) it only speaks of days.
+String countdown(DateTime target, {bool timed = true, DateTime? now}) {
+  final n = (now ?? DateTime.now()).toLocal(), t = target.toLocal();
+  final d = t.difference(n);
+  final days = DateTime.utc(t.year, t.month, t.day).difference(DateTime.utc(n.year, n.month, n.day)).inDays;
+  if (!timed && days == 0) return tr('azi', 'today');
   if (d.isNegative) return d.inHours > -6 ? tr('a plecat', 'departed') : tr('încheiat', 'done');
-  if (d.inDays >= 2) return tr('în ${d.inDays} zile', 'in ${d.inDays} days');
-  if (d.inHours >= 24) return tr('mâine', 'tomorrow');
+  if (days >= 2) return tr('în $days ${days % 100 == 0 || days % 100 >= 20 ? 'de ' : ''}zile', 'in $days days');
+  if (days == 1 && (!timed || d.inHours >= 24)) return tr('mâine', 'tomorrow');
   if (d.inHours >= 1) return tr('în ${d.inHours} h ${d.inMinutes % 60} min', 'in ${d.inHours} h ${d.inMinutes % 60} min');
   return tr('în ${d.inMinutes} min', 'in ${d.inMinutes} min');
 }

@@ -160,7 +160,7 @@ class _PassDetailPageState extends State<PassDetailPage> {
                   RouteHeader(p, large: true),
                   if (upcoming && p.departure != null) ...[
                     const SizedBox(height: 12),
-                    Text(tr('Pleacă ${countdown(dep)}', 'Departs ${countdown(dep)}'),
+                    Text(tr('Pleacă ${countdown(dep, timed: p.departure != null)}', 'Departs ${countdown(dep, timed: p.departure != null)}'),
                         style: t.titleSmall?.copyWith(color: cs.primary, fontWeight: FontWeight.w700)),
                   ],
                   if (p.departure == null) ...[

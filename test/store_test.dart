@@ -4,6 +4,8 @@ import 'package:nflight/models/pass.dart';
 import 'package:nflight/services/board_api.dart';
 import 'package:nflight/services/importer.dart';
 import 'package:nflight/services/store.dart';
+import 'package:nflight/core/i18n.dart';
+import 'package:nflight/ui/widgets.dart';
 import 'package:timezone/data/latest_10y.dart' as tzdata;
 
 FlightPass pass({String? dep, DateTime? day, String from = 'CLJ', String to = 'LTN', String gate = ''}) => FlightPass(
@@ -57,5 +59,15 @@ void main() {
     final r = Importer.fromCodes([ScannedCode('ABC-123', 'qr')]);
     expect(r.passes, isEmpty);
     expect(r.unknown?.text, 'ABC-123');
+  });
+
+  test('countdown uses calendar days', () {
+    setLanguage('ro');
+    final now = DateTime(2026, 12, 22, 11, 14);
+    expect(countdown(DateTime(2026, 12, 25, 6, 40), now: now), 'în 3 zile');
+    expect(countdown(DateTime(2026, 12, 24, 6, 40), now: now), 'în 2 zile');
+    expect(countdown(DateTime(2026, 12, 23, 18), now: now), 'mâine');
+    expect(countdown(DateTime(2027, 1, 11, 6), now: now), 'în 20 de zile');
+    expect(countdown(DateTime(2026, 12, 22, 12), now: now, timed: false), 'azi');
   });
 }
