@@ -82,6 +82,11 @@ Future<T> runWithProgress<T>(BuildContext context, Future<T> job) async {
 /// Stores imported passes, schedules reminders, fetches status, opens the first.
 Future<void> saveImported(BuildContext context, ImportResult res) async {
   final messenger = ScaffoldMessenger.of(context);
+  if (res.passes.isEmpty && res.unknown != null) {
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => EditPassPage(code: res.unknown)));
+    return;
+  }
   if (res.passes.isEmpty) {
     messenger.showSnackBar(SnackBar(
       content: Text(res.error ?? tr('Nu am găsit niciun bilet.', 'No pass found.')),
@@ -97,9 +102,7 @@ Future<void> saveImported(BuildContext context, ImportResult res) async {
   for (final p in res.passes) {
     saved.add(store.upsert(p));
   }
-  for (final p in saved) {
-    await Notifier.schedule(p);
-  }
+  await Notifier.rescheduleAll(); // one set per flight, not one per passenger
   final allPast = saved.every(Store.isPast);
   messenger.showSnackBar(SnackBar(
       content: Text(allPast
@@ -109,7 +112,9 @@ Future<void> saveImported(BuildContext context, ImportResult res) async {
               'Pass saved: ${saved.first.flightCode}, ${saved.first.route}')
           : tr('${saved.length} zboruri salvate', '${saved.length} flights saved'))));
   if (StatusApi.enabled) {
+    final asked = <String>{}; // one request per flight; companions get the same data
     for (final p in saved) {
+      if (!asked.add('${p.carrier}${p.flightNumber}${p.date}${p.from}${p.pnr}')) continue;
       if (!Store.isPast(p) || p.statusCheckedAt == null) StatusApi.refresh(p);
     }
   }

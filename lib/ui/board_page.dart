@@ -64,7 +64,9 @@ class _BoardPageState extends State<BoardPage> {
   void _start() {
     _load();
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(minutes: 3), (_) => _load());
+    _timer = Timer.periodic(const Duration(minutes: 3), (_) {
+      if (appVisible) _load();
+    });
   }
 
   Future<void> _load({bool force = false}) async {

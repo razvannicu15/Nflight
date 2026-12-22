@@ -26,6 +26,12 @@ class Notifier {
 
   static Future<void> init() async {
     tzdata.initializeTimeZones();
+    try {
+      await _init();
+    } catch (_) {} // the app must start even if notifications cannot
+  }
+
+  static Future<void> _init() async {
     await _plugin.initialize(
       const InitializationSettings(
           android: AndroidInitializationSettings('@mipmap/ic_launcher')),
@@ -91,14 +97,16 @@ class Notifier {
     ].join(' · ');
     final time = p.departure == null ? '' : ' ${tr('la', 'at')} ${hmOf(p)}';
 
+    // Without a departure time only the day-before reminder makes sense (at noon).
+    final timed = p.departure != null;
     final items = <(int, Duration, String, String)>[
       if (store.remind24h)
         (0, const Duration(hours: 24), tr('Mâine zbori: ${p.flightCode}', 'Flying tomorrow: ${p.flightCode}'),
             '$city$time · $airline'),
-      if (store.remind3h)
+      if (store.remind3h && timed)
         (1, const Duration(hours: 3), tr('${p.flightCode} pleacă în 3 ore', '${p.flightCode} departs in 3 hours'),
             [city, if (where.isNotEmpty) where].join(' · ')),
-      if (store.remindBoarding)
+      if (store.remindBoarding && timed)
         (2, const Duration(minutes: 45), tr('Îmbarcare ${p.flightCode}', 'Boarding ${p.flightCode}'),
             '${tr('Atinge ca să deschizi biletul', 'Tap to open your pass')}${where.isEmpty ? '' : ' · $where'}'),
     ];

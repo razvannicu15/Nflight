@@ -35,12 +35,26 @@ class Store extends ChangeNotifier {
   Future<void> load() async {
     final dir = await getApplicationDocumentsDirectory();
     _file = File('${dir.path}/nflight.json');
-    if (!await _file!.exists()) {
+    final good = File('${_file!.path}.good');
+    if (!await _file!.exists() && !await good.exists()) {
       setLanguage(language);
       return;
     }
     try {
-      final j = jsonDecode(await _file!.readAsString()) as Map<String, dynamic>;
+      _read(await _file!.readAsString());
+      await _file!.copy(good.path); // last file known to be readable
+    } catch (_) {
+      // Damaged file: set it aside and go back to the last good one.
+      try {
+        if (await _file!.exists()) await _file!.copy('${_file!.path}.bak');
+        _read(await good.readAsString());
+      } catch (_) {}
+    }
+    setLanguage(language);
+  }
+
+  void _read(String text) {
+      final j = jsonDecode(text) as Map<String, dynamic>;
       passes
         ..clear()
         ..addAll(((j['passes'] as List?) ?? [])
@@ -62,11 +76,6 @@ class Store extends ChangeNotifier {
       remind3h = s['r3'] ?? true;
       remindBoarding = s['rb'] ?? true;
       autoArchive = s['autoArchive'] ?? true;
-    } catch (_) {
-      // Corrupt file: keep a copy instead of losing it.
-      await _file!.copy('${_file!.path}.bak');
-    }
-    setLanguage(language);
   }
 
   Map<String, dynamic> toJson() => {
@@ -86,14 +95,23 @@ class Store extends ChangeNotifier {
         },
       };
 
-  Future<void> save() async {
+  Future<void> _writes = Future.value();
+
+  Future<void> save() {
     setLanguage(language);
     notifyListeners();
+    // One write at a time: two at once would share the .tmp file and could damage it.
+    return _writes = _writes.then((_) => _write());
+  }
+
+  Future<void> _write() async {
     final f = _file;
     if (f == null) return;
-    final tmp = File('${f.path}.tmp');
-    await tmp.writeAsString(jsonEncode(toJson()));
-    await tmp.rename(f.path);
+    try {
+      final tmp = File('${f.path}.tmp');
+      await tmp.writeAsString(jsonEncode(toJson()), flush: true);
+      await tmp.rename(f.path);
+    } catch (_) {}
   }
 
   /// Adds or replaces (same flight + passenger). Returns the stored pass.
@@ -101,12 +119,12 @@ class Store extends ChangeNotifier {
     final i = passes.indexWhere((x) => x.id == p.id || x.sameAs(p));
     if (i >= 0) {
       final old = passes[i];
-      // Keep status info we already fetched.
-      if (p.gate.isEmpty) p.gate = old.gate;
-      if (p.terminal.isEmpty) p.terminal = old.terminal;
-      p.departure ??= old.departure;
-      p.arrival ??= old.arrival;
-      passes[i] = p;
+      if (!identical(old, p)) {
+        // Same pass imported again: refresh what is printed on it, keep the rest
+        // (id, note, archive, live status), so reminders and open pages stay valid.
+        old.mergePrinted(p);
+        p = old;
+      }
     } else {
       passes.add(p);
     }
@@ -129,9 +147,17 @@ class Store extends ChangeNotifier {
   /// Absolute departure instant (airport time zone applied).
   static DateTime departureOf(FlightPass p) => Airports.toInstant(p.from, p.departureWall);
 
-  /// A flight counts as done a few hours after its departure.
-  static bool isPast(FlightPass p) =>
-      departureOf(p).add(Duration(hours: 6 + p.delayMinutes ~/ 60)).isBefore(DateTime.now());
+  /// Done about three hours after landing. With no departure time known the
+  /// flight could leave any time that day, so the whole day counts as upcoming.
+  static bool isPast(FlightPass p) => endOf(p).isBefore(DateTime.now());
+
+  static DateTime endOf(FlightPass p) {
+    final flying = Duration(minutes: (Airports.distanceKm(p.from, p.to) / 800 * 60).round() + 30);
+    final start = p.departure == null
+        ? Airports.toInstant(p.from, DateTime(p.day.year, p.day.month, p.day.day, 23, 59))
+        : departureOf(p).add(Duration(minutes: p.delayMinutes));
+    return start.add(flying).add(const Duration(hours: 3));
+  }
 
   List<FlightPass> get upcoming {
     final l = passes.where((p) => !p.archived && !(autoArchive && isPast(p))).toList()

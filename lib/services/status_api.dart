@@ -74,8 +74,9 @@ class StatusApi {
       if (notify && before != after) {
         await Notifier.showNow(p, '${p.flightCode}: ${statusLabel(p.status)}', changeText(p));
       }
-      store.upsert(p);
-      await Notifier.schedule(p);
+      await store.save();
+      // Reminders belong to the pass that leads the booking, not to each passenger.
+      if (store.upcoming.any((x) => x.id == p.id)) await Notifier.schedule(p);
       return null;
     } catch (e) {
       return tr('Fără conexiune la serviciul de status.', 'Cannot reach the status service.');

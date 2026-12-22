@@ -17,7 +17,13 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        initialFile = fileFrom(intent)
+        // Restored or reopened from recents: Android repeats the old share, do not import it again.
+        val replay = savedInstanceState != null ||
+            (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        if (!replay) {
+            cacheDir.listFiles { f -> f.name.startsWith("shared_") }?.forEach { it.delete() }
+            initialFile = fileFrom(intent)
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

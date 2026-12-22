@@ -57,6 +57,7 @@ class BoardFlight {
     int m(String t) => int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3, 5));
     var d = m(r) - m(scheduled);
     if (d < -720) d += 1440; // past midnight
+    if (d > 720) d -= 1440; // early, before midnight
     return d >= 15;
   }
 
@@ -78,7 +79,10 @@ class BoardFlight {
 }
 
 class Board {
-  Board(this.departures, this.arrivals, this.fetchedAt);
+  Board(this.departures, this.arrivals, this.fetchedAt, {this.maxAge = const Duration(minutes: 3)});
+
+  /// How long to reuse it before asking again.
+  final Duration maxAge;
   final List<BoardFlight> departures;
   final List<BoardFlight> arrivals;
   final DateTime fetchedAt;
@@ -94,7 +98,7 @@ class BoardApi {
   /// Next ~11 hours (plus the last one) at [iata]. Cached for 3 minutes.
   static Future<(Board?, String?)> load(String iata, {bool force = false}) async {
     final cached = _cache[iata];
-    if (!force && cached != null && DateTime.now().difference(cached.fetchedAt).inMinutes < 3) {
+    if (!force && cached != null && DateTime.now().difference(cached.fetchedAt) < cached.maxAge) {
       return (cached, null);
     }
     final (api, err) = await _loadApi(iata);
@@ -140,7 +144,7 @@ class BoardApi {
       ];
     }
 
-    return Board(mix(api.departures, own.departures, true), mix(api.arrivals, own.arrivals, false), DateTime.now());
+    return Board(mix(api.departures, own.departures, true), mix(api.arrivals, own.arrivals, false), DateTime.now(), maxAge: api.maxAge);
   }
 
   /// Backup API key (aviationstack, 100 calls/month): only when AeroDataBox fails.
@@ -215,7 +219,8 @@ class BoardApi {
     } catch (_) {
       return (null, tr('Fără conexiune.', 'No connection.'));
     }
-    return (Board(lists[0], lists[1], DateTime.now()), null);
+    // Two of only 100 calls a month: keep this one longer.
+    return (Board(lists[0], lists[1], DateTime.now(), maxAge: const Duration(minutes: 30)), null);
   }
 
   // ---- AeroDataBox (main) ---------------------------------------------------------------------
@@ -255,10 +260,11 @@ class BoardApi {
   static Future<void> fillGates() async {
     final now = DateTime.now();
     final soon = store.upcoming.where((p) =>
-        hasOwnSource(p.from) && Store.departureOf(p).difference(now).inHours < 24);
+        hasOwnSource(p.from) && Store.departureOf(p).difference(now).inHours < 24).toList();
+    if (soon.isEmpty) return;
+    final (b, _) = await _loadCluj(); // the airport's own feed has the gates; no API call
+    if (b == null) return;
     for (final p in soon) {
-      final (b, _) = await load(p.from);
-      if (b == null) continue;
       for (final f in b.departures) {
         if (!f.matches(p) || f.day != p.date) continue;
         var changed = false;
@@ -355,7 +361,7 @@ class BoardApi {
         gate: departures ? (e['gate'] ?? '').toString() : '',
         terminal: departures ? '' : belt,
         status: statusCode.toLowerCase(),
-        label: label,
+        label: label.isEmpty ? null : label,
         cancelledFlag: statusCode.startsWith('CNL') || statusCode.startsWith('CAN') ||
             label.toLowerCase().contains('anulat') || label.toLowerCase().contains('cancel'),
       ));

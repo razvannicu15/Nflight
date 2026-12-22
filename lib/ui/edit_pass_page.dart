@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../core/airports.dart';
 import '../models/pass.dart';
+import '../services/importer.dart';
 import '../services/notifier.dart';
 import '../services/status_api.dart';
 import '../services/store.dart';
@@ -11,8 +12,11 @@ import '../core/i18n.dart';
 
 /// Add a flight by hand or correct an imported one.
 class EditPassPage extends StatefulWidget {
-  const EditPassPage({super.key, this.existing});
+  const EditPassPage({super.key, this.existing, this.code});
   final FlightPass? existing;
+
+  /// Code scanned from a pass that is not in the standard format.
+  final ScannedCode? code;
   @override
   State<EditPassPage> createState() => _EditPassPageState();
 }
@@ -55,7 +59,9 @@ class _EditPassPageState extends State<EditPassPage> {
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
-    final p = e ?? FlightPass(from: '', to: '', carrier: '', flightNumber: '', date: ymd(_date));
+    var p = e ?? FlightPass(from: '', to: '', carrier: '', flightNumber: '', date: ymd(_date));
+    String identity() => '${p.carrier}${p.flightNumber}|${p.date}|${p.from}';
+    final before = identity();
     p
       ..from = _from.text.trim().toUpperCase()
       ..to = _to.text.trim().toUpperCase()
@@ -71,13 +77,21 @@ class _EditPassPageState extends State<EditPassPage> {
       ..gate = _gate.text.trim()
       ..terminal = _terminal.text.trim()
       ..note = _note.text.trim();
+    final code = widget.code;
+    if (code != null) {
+      p
+        ..barcode = code.text
+        ..barcodeFormat = code.format;
+    }
+    final otherFlight = identity() != before;
     if (e == null) {
-      store.upsert(p);
+      p = store.upsert(p);
     } else {
+      if (otherFlight) p.clearLive();
       store.save();
     }
-    await Notifier.schedule(p);
-    if (e == null && StatusApi.enabled) StatusApi.refresh(p);
+    await Notifier.rescheduleAll();
+    if (otherFlight && StatusApi.enabled) StatusApi.refresh(p);
     if (mounted) Navigator.pop(context);
   }
 

@@ -97,6 +97,7 @@ mixin _LivePolling<T extends StatefulWidget> on State<T> {
   bool _idsTried = false;
 
   Future<void> _poll() async {
+    if (!appVisible) return;
     // Flights from the airport board come without callsign/transponder: ask the status API once.
     if (!_idsTried && target.icao24.isEmpty && target.title.isNotEmpty && StatusApi.enabled) {
       _idsTried = true;
@@ -340,9 +341,12 @@ class _Searching extends StatelessWidget {
   }
 }
 
+/// Age of the last position: planes drop out of coverage over sea or near landing.
+int staleMinutes(LiveState s) => DateTime.now().difference(s.seen).inMinutes;
+
 /// Minutes to landing from distance left and ground speed (+ a few for the approach).
 int? minutesToGo(LiveTarget t, LiveState s) {
-  if (s.onGround || s.speedKmh < 150) return null;
+  if (s.onGround || s.speedKmh < 150 || staleMinutes(s) > 10) return null;
   return (LiveApi.kmTo(s, t.to) / s.speedKmh * 60 + 8).round();
 }
 
@@ -406,6 +410,9 @@ class RouteProgress extends StatelessWidget {
             style: sub,
           ),
         ),
+        if (eta == null && staleMinutes(state) > 10)
+          Text(tr('Văzut acum ${durationText(Duration(minutes: staleMinutes(state)))}',
+              'Seen ${durationText(Duration(minutes: staleMinutes(state)))} ago'), style: sub),
         if (eta != null)
           Flexible(
             child: FittedBox(

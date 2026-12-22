@@ -177,6 +177,39 @@ class FlightPass {
         statusCheckedAt: DateTime.tryParse(j['checked'] ?? ''),
       );
 
+  /// Takes over what a newly imported copy of this pass has printed on it.
+  void mergePrinted(FlightPass n) {
+    String keep(String a, String b) => b.isEmpty ? a : b;
+    to = keep(to, n.to);
+    passenger = keep(passenger, n.passenger);
+    pnr = keep(pnr, n.pnr);
+    seat = keep(seat, n.seat);
+    cabin = keep(cabin, n.cabin);
+    sequence = keep(sequence, n.sequence);
+    frequentFlyer = keep(frequentFlyer, n.frequentFlyer);
+    gate = keep(gate, n.gate);
+    terminal = keep(terminal, n.terminal);
+    note = keep(note, n.note);
+    if (n.barcode.isNotEmpty) {
+      barcode = n.barcode;
+      barcodeFormat = n.barcodeFormat;
+    }
+    departure = n.departure ?? departure;
+    arrival = n.arrival ?? arrival;
+    boarding = n.boarding ?? boarding;
+  }
+
+  /// Forgets live data, after the flight itself was changed by hand.
+  void clearLive() {
+    status = FlightStatus.unknown;
+    delayMinutes = 0;
+    arrivalDelayMinutes = 0;
+    aircraft = '';
+    callsign = '';
+    icao24 = '';
+    statusCheckedAt = null;
+  }
+
   /// Same physical flight for the same passenger (to avoid duplicates).
   bool sameAs(FlightPass o) =>
       o.carrier == carrier &&

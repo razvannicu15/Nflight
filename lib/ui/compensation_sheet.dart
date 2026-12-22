@@ -51,7 +51,7 @@ class _CompSheetState extends State<_CompSheet> {
     final dist = Airports.distanceKm(p.from, p.to);
     final fromEu = euCountries.contains(Airports.get(p.from)?.country);
     final toEu = euCountries.contains(Airports.get(p.to)?.country);
-    final amount = compensationEur(dist, (_delay * 60).round(), intraEu: fromEu && toEu, cancelled: _cancelled);
+    final amount = !fromEu && !toEu ? 0 : compensationEur(dist, (_delay * 60).round(), intraEu: fromEu && toEu, cancelled: _cancelled);
 
     return SafeArea(
       child: Padding(
@@ -97,6 +97,8 @@ class _CompSheetState extends State<_CompSheet> {
                 amount > 0
                     ? tr('Se cere direct de la compania aeriană, de obicei printr-un formular pe site-ul ei.',
                         'Claim it directly from the airline, usually through a form on its website.')
+                    : !fromEu && !toEu
+                    ? tr('În afara Uniunii Europene.', 'Outside the European Union.')
                     : tr('Compensația începe de la 3 ore întârziere la sosire.',
                         'Compensation starts at a 3-hour delay on arrival.'),
                 style: t.bodyMedium?.copyWith(color: amount > 0 ? cs.onPrimaryContainer : cs.onSurfaceVariant),

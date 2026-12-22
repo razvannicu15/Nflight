@@ -80,8 +80,9 @@ class _PassDetailPageState extends State<PassDetailPage> {
         }
         if (mounted) Navigator.pop(context);
         for (final x in gone) {
-          Notifier.cancel(x);
+          await Notifier.cancel(x);
         }
+        await Notifier.rescheduleAll(); // the remaining passenger takes over the reminders
     }
   }
 
@@ -167,10 +168,12 @@ class _PassDetailPageState extends State<PassDetailPage> {
                     ActionChip(
                       avatar: const Icon(Icons.schedule, size: 18),
                       label: Text(tr('Adaugă ora plecării', 'Add departure time')),
-                      onPressed: () => StatusApi.enabled
-                          ? _refresh(p)
-                          : Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => EditPassPage(existing: p))),
+                      onPressed: () async {
+                        if (StatusApi.enabled) await _refresh(p);
+                        if (p.departure != null || !context.mounted) return;
+                        await Navigator.of(context)
+                            .push(MaterialPageRoute(builder: (_) => EditPassPage(existing: p)));
+                      },
                     ),
                   ],
                 ]),

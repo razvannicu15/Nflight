@@ -72,6 +72,12 @@ Duration flightDuration(FlightPass p) {
   return Duration(minutes: (dist / 800 * 60 + 30).round());
 }
 
+/// False while the app is in the background: no point spending API calls then.
+bool get appVisible {
+  final s = WidgetsBinding.instance.lifecycleState;
+  return s == null || s == AppLifecycleState.resumed || s == AppLifecycleState.inactive;
+}
+
 class MaxWidth extends StatelessWidget {
   const MaxWidth({super.key, required this.child, this.width = 720});
   final Widget child;

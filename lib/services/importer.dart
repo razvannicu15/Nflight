@@ -34,9 +34,12 @@ const boardingFormats = [
 ];
 
 class ImportResult {
-  ImportResult(this.passes, {this.error});
+  ImportResult(this.passes, {this.error, this.unknown});
   final List<FlightPass> passes;
   final String? error;
+
+  /// A code that is not a standard boarding pass: kept, the flight is filled in by hand.
+  final ScannedCode? unknown;
 }
 
 class Importer {
@@ -140,7 +143,7 @@ class Importer {
         if (pk == null) return ImportResult([], error: tr('Fișierul .pkpass nu a putut fi citit.', 'The .pkpass file could not be read.'));
         final passes = fromCode(ScannedCode(pk.message, pk.format), pk: pk);
         if (passes.isEmpty) {
-          return ImportResult([], error: tr('Biletul din .pkpass nu are un cod de îmbarcare standard.', 'The .pkpass has no standard boarding pass code.'));
+          return ImportResult([], unknown: ScannedCode(pk.message, pk.format));
         }
         return ImportResult(passes);
       }
@@ -162,7 +165,7 @@ class Importer {
       passes.addAll(fromCode(c));
     }
     if (passes.isEmpty) {
-      return ImportResult([], error: tr('Am găsit un cod, dar nu este un bilet de îmbarcare standard.', 'Found a code, but it is not a standard boarding pass.'));
+      return ImportResult([], unknown: codes.first);
     }
     return ImportResult(passes);
   }
