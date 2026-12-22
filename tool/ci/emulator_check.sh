@@ -1,7 +1,6 @@
 #!/bin/bash
 # Real run of the background check on an emulator: seed a flight from Cluj,
 # kill the app, let Android run the job, look at the notification.
-set -x
 P=ro.noraz.nflight; D=/data/data/$P/app_flutter
 adb root; sleep 5; adb wait-for-device
 adb install -r app-x64.apk
@@ -18,14 +17,12 @@ adb shell input keyevent HOME; sleep 5
 adb shell am kill $P; sleep 3
 echo "PID after kill: [$(adb shell pidof $P)]"
 python3 tool/ci/seed.py ZZ9 > seed2.json; put seed2.json
-adb shell dumpsys jobscheduler | grep -A25 "JOB.*$P" | head -60
 LINE=$(adb shell dumpsys jobscheduler | grep "JOB.*$P\|JOB.*/.*SystemJobService" | grep $P | head -1); echo "$LINE"
-ID=$(echo "$LINE" | sed -E 's/.*#[^ ]*\/([0-9]+).*/\1/')
+ID=$(echo "$LINE" | sed -E 's/^[^/]*[u0-9a#]+\/([0-9]+):.*/\1/')
 adb logcat -c
 adb shell cmd jobscheduler run -f -n androidx.work.systemjobscheduler $P $ID || true
-adb shell cmd jobscheduler run -f $P $ID || true
-sleep 60
-adb logcat -d | grep -iE "WM-|flutter|workmanager|nflight" | tail -60
+sleep 45
+adb logcat -d | grep -iE "WM-|flutter|workmanager|nflight" | grep -v -i dialer | tail -60
 echo "=== LIVE FILE"; adb shell cat $D/nflight.json.live; echo
 echo "=== MAIN FILE UNCHANGED"; adb shell cat $D/nflight.json | cmp - seed2.json && echo same
 echo "=== NOTIFICATION"; adb shell dumpsys notification --noredact | grep -E "pkg=$P|android.title=|android.text=" | head -20
