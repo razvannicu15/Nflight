@@ -85,7 +85,10 @@ class Notifier {
   }
 
   static Future<void> _schedule(FlightPass p) async {
-    await cancel(p);
+    // Only the reminders (0..2): a change notification (3) stays until read.
+    for (var i = 0; i < 3; i++) {
+      await _plugin.cancel(_base(p) + i);
+    }
     if (p.archived || p.status == FlightStatus.cancelled) return;
     final dep = Store.departureOf(p).add(Duration(minutes: p.delayMinutes));
     final city = '${Airports.city(p.from)} → ${Airports.city(p.to)}';
@@ -127,7 +130,14 @@ class Notifier {
     }
   }
 
-  /// Immediate notification, e.g. when live status reports a change.
+  /// Tells about a new gate, delay or cancellation, if there is one.
+  static Future<void> showChange(LiveSnapshot before, FlightPass p) async {
+    final c = liveChange(before, p, departs: hmOf(p));
+    if (c == null) return;
+    final city = '${Airports.city(p.from)} → ${Airports.city(p.to)}';
+    await showNow(p, c.$1, [if (c.$2.isNotEmpty) c.$2, city].join(' · '));
+  }
+
   static Future<void> showNow(FlightPass p, String title, String body) async {
     try {
       await _plugin.show(_base(p) + 3, title, body, NotificationDetails(android: _channel), payload: p.id);

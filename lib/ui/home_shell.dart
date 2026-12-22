@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../main.dart';
+import '../services/background.dart';
 import '../services/board_api.dart';
 import '../services/importer.dart';
 import '../services/native.dart';
@@ -44,6 +45,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       await Notifier.rescheduleAll();
       await StatusApi.refreshSoon();
       await BoardApi.fillGates();
+      await Background.plan();
       StatusApi.backfillPast();
     });
   }
@@ -57,9 +59,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed && widget.startServices) {
-      StatusApi.refreshSoon().then((_) => BoardApi.fillGates());
-    }
+    if (!widget.startServices) return;
+    if (s == AppLifecycleState.resumed) _refresh();
+    // Leaving the app: covers every pass added, edited or deleted meanwhile.
+    if (s == AppLifecycleState.paused) Background.plan();
+  }
+
+  Future<void> _refresh() async {
+    await store.mergeLive();
+    await StatusApi.refreshSoon();
+    await BoardApi.fillGates();
   }
 
   void _openPass(String id) {

@@ -30,9 +30,20 @@ class Store extends ChangeNotifier {
   bool remindBoarding = true;
   bool autoArchive = true;
 
+  /// Tell about gate changes and delays, also with the app closed.
+  bool notifyChanges = true;
+
   File? _file;
 
-  Future<void> load() async {
+  /// The background check never writes the main file (the open app owns it);
+  /// what it finds goes to a side file that the app takes over.
+  bool _background = false;
+  DateTime? _liveMergedAt;
+  String _savedLang = '';
+  File get _liveFile => File('${_file!.path}.live');
+
+  Future<void> load({bool background = false}) async {
+    _background = background;
     final dir = await getApplicationDocumentsDirectory();
     _file = File('${dir.path}/nflight.json');
     final good = File('${_file!.path}.good');
@@ -42,15 +53,69 @@ class Store extends ChangeNotifier {
     }
     try {
       _read(await _file!.readAsString());
-      await _file!.copy(good.path); // last file known to be readable
+      if (!background) await _file!.copy(good.path); // last file known to be readable
     } catch (_) {
       // Damaged file: set it aside and go back to the last good one.
       try {
-        if (await _file!.exists()) await _file!.copy('${_file!.path}.bak');
+        if (!background && await _file!.exists()) await _file!.copy('${_file!.path}.bak');
         _read(await good.readAsString());
       } catch (_) {}
     }
-    setLanguage(language);
+    await _applyLive();
+    // The system language is not reliable in the background: use the app's last one.
+    setLanguage(background && language == 'system' && _savedLang.isNotEmpty ? _savedLang : language);
+  }
+
+  /// Takes over what the background check found since last time.
+  Future<void> mergeLive() async {
+    if (_file != null && await _applyLive()) await save();
+  }
+
+  Future<bool> _applyLive() async {
+    try {
+      if (!await _liveFile.exists()) return false;
+      final j = jsonDecode(await _liveFile.readAsString()) as Map<String, dynamic>;
+      final since = _liveMergedAt;
+      var newest = since;
+      for (final e in (j['passes'] as Map).entries) {
+        final m = Map<String, dynamic>.from(e.value as Map);
+        final at = DateTime.parse(m['at']);
+        if (since != null && !at.isAfter(since)) continue;
+        if (newest == null || at.isAfter(newest)) newest = at;
+        final p = byId(e.key.toString());
+        final checked = p?.statusCheckedAt;
+        if (p != null && (checked == null || !checked.isAfter(at.add(const Duration(minutes: 1))))) p.applyLive(m);
+      }
+      for (final e in (j['quotas'] as Map).entries) {
+        final q = QuotaInfo.fromJson(Map<String, dynamic>.from(e.value as Map));
+        final mine = quotas[e.key];
+        if (mine == null || q.updated.isAfter(mine.updated)) quotas[e.key.toString()] = q;
+      }
+      if (newest == since) return false;
+      _liveMergedAt = newest;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Background check: stores the live data of [flights] and their companions.
+  Future<void> writeLive(List<FlightPass> flights, DateTime at) async {
+    var old = <String, dynamic>{};
+    try {
+      old = Map<String, dynamic>.from(jsonDecode(await _liveFile.readAsString())['passes'] as Map);
+    } catch (_) {}
+    old.removeWhere((id, v) => byId(id) == null || at.difference(DateTime.parse(v['at'])).inDays > 7);
+    for (final f in flights) {
+      for (final p in [f, ...companions(f)]) {
+        old[p.id] = {...p.liveJson(), 'at': at.toIso8601String()};
+      }
+    }
+    final tmp = File('${_liveFile.path}.tmp');
+    await tmp.writeAsString(
+        jsonEncode({'passes': old, 'quotas': {for (final e in quotas.entries) e.key: e.value.toJson()}}),
+        flush: true);
+    await tmp.rename(_liveFile.path);
   }
 
   void _read(String text) {
@@ -76,6 +141,9 @@ class Store extends ChangeNotifier {
       remind3h = s['r3'] ?? true;
       remindBoarding = s['rb'] ?? true;
       autoArchive = s['autoArchive'] ?? true;
+      notifyChanges = s['changes'] ?? true;
+      _savedLang = s['langNow'] ?? '';
+      _liveMergedAt = DateTime.tryParse(s['liveAt'] ?? '');
   }
 
   Map<String, dynamic> toJson() => {
@@ -92,12 +160,16 @@ class Store extends ChangeNotifier {
           'r3': remind3h,
           'rb': remindBoarding,
           'autoArchive': autoArchive,
+          'changes': notifyChanges,
+          'langNow': currentLang,
+          'liveAt': _liveMergedAt?.toIso8601String(),
         },
       };
 
   Future<void> _writes = Future.value();
 
   Future<void> save() {
+    if (_background) return Future.value();
     setLanguage(language);
     notifyListeners();
     // One write at a time: two at once would share the .tmp file and could damage it.

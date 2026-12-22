@@ -52,10 +52,9 @@ class StatusApi {
           break;
         }
       }
-      final before = (p.status, p.delayMinutes, p.gate, p.departure);
+      final before = LiveSnapshot.of(p);
       apply(p, f);
       p.statusCheckedAt = DateTime.now();
-      final after = (p.status, p.delayMinutes, p.gate, p.departure);
       // Same flight, same booking: the family's passes get the same live info.
       for (final c in store.companions(p)) {
         c
@@ -71,9 +70,7 @@ class StatusApi {
           ..icao24 = p.icao24
           ..statusCheckedAt = p.statusCheckedAt;
       }
-      if (notify && before != after) {
-        await Notifier.showNow(p, '${p.flightCode}: ${statusLabel(p.status)}', changeText(p));
-      }
+      if (notify && store.notifyChanges) await Notifier.showChange(before, p);
       await store.save();
       // Reminders belong to the pass that leads the booking, not to each passenger.
       if (store.upcoming.any((x) => x.id == p.id)) await Notifier.schedule(p);
@@ -187,11 +184,6 @@ class StatusApi {
       _ => p.delayMinutes >= 15 ? FlightStatus.delayed : FlightStatus.scheduled,
     };
   }
-
-  static String changeText(FlightPass p) => [
-        if (p.delayMinutes >= 5) tr('Întârziere ${p.delayMinutes} min · pleacă la ${Notifier.hmOf(p)}', 'Delayed ${p.delayMinutes} min · departs ${Notifier.hmOf(p)}'),
-        if (p.gate.isNotEmpty) '${tr('Poarta', 'Gate')} ${p.gate}',
-      ].join(' · ');
 
   /// Past flights get one lookup ever (real times, final status, delay).
   /// A few per launch, newest first, so old imports fill in over time.

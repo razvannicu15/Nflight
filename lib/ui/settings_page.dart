@@ -113,6 +113,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 value: store.remindBoarding,
                 onChanged: (v) => _set(() => store.remindBoarding = v, reschedule: true),
               ),
+              SwitchListTile(
+                title: Text(tr('Poartă și întârzieri', 'Gate and delays')),
+                value: store.notifyChanges,
+                onChanged: (v) => _set(() => store.notifyChanges = v),
+              ),
               SectionTitle(tr('Status live', 'Live status')),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),

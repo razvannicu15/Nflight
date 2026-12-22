@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'core/airports.dart';
 import 'core/i18n.dart';
+import 'services/background.dart';
 import 'services/native.dart';
 import 'services/notifier.dart';
 import 'services/store.dart';
@@ -12,6 +13,7 @@ final navigatorKey = GlobalKey<NavigatorState>();
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Notifier.init();
+  await Background.init();
   await Future.wait([store.load(), Airports.load()]);
   Native.init();
   runApp(const NflightApp());

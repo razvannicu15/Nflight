@@ -14,6 +14,38 @@ String statusLabel(FlightStatus s) => switch (s) {
       FlightStatus.diverted => tr('Deviat', 'Diverted'),
     };
 
+/// What a change notification compares: the state before and after a check.
+class LiveSnapshot {
+  const LiveSnapshot(this.status, this.delay, this.gate);
+  LiveSnapshot.of(FlightPass p) : this(p.status, p.delayMinutes, p.gate);
+  final FlightStatus status;
+  final int delay;
+  final String gate;
+}
+
+/// Notification (title, body) when something that matters to the traveller
+/// changed: cancelled, delay (15 min or more, moved by at least 10) or gate.
+(String, String)? liveChange(LiveSnapshot old, FlightPass p, {String departs = ''}) {
+  if (p.status == FlightStatus.cancelled) {
+    return old.status == FlightStatus.cancelled ? null : (tr('${p.flightCode} anulat', '${p.flightCode} cancelled'), '');
+  }
+  if (const [FlightStatus.departed, FlightStatus.landed, FlightStatus.diverted].contains(p.status)) return null;
+  int shown(int d) => d >= 15 ? d : 0;
+  final a = shown(old.delay), b = shown(p.delayMinutes);
+  final delay = (a == 0) != (b == 0) || (a - b).abs() >= 10;
+  final gate = p.gate.isNotEmpty && p.gate != old.gate;
+  if (!delay && !gate) return null;
+  final at = departs.isEmpty ? '' : ' · ${tr('pleacă la', 'departs')} $departs';
+  final parts = [
+    if (gate)
+      old.gate.isEmpty
+          ? tr('poarta ${p.gate}', 'gate ${p.gate}')
+          : tr('poarta ${p.gate} (era ${old.gate})', 'gate ${p.gate} (was ${old.gate})'),
+    if (delay) b > 0 ? tr('întârziere $b min$at', 'delayed $b min$at') : tr('din nou la timp$at', 'back on time$at'),
+  ];
+  return ('${p.flightCode}: ${parts.first}', parts.skip(1).map((s) => s[0].toUpperCase() + s.substring(1)).join());
+}
+
 /// One flight leg with its boarding pass. Times are local to the airport
 /// (wall clock), kept as "yyyy-MM-ddTHH:mm" strings so they never shift
 /// with the phone's time zone.
@@ -208,6 +240,40 @@ class FlightPass {
     callsign = '';
     icao24 = '';
     statusCheckedAt = null;
+  }
+
+  /// Live fields only, as found by the background check.
+  Map<String, dynamic> liveJson() => {
+        'key': liveKey,
+        'dep': departure,
+        'arr': arrival,
+        'gate': gate,
+        'term': terminal,
+        'status': status.name,
+        'delay': delayMinutes,
+        'arrDelay': arrivalDelayMinutes,
+        'ac': aircraft,
+        'cs': callsign,
+        'icao24': icao24,
+        'checked': statusCheckedAt?.toIso8601String(),
+      };
+
+  /// The flight the live data belongs to (it can be edited meanwhile).
+  String get liveKey => '$carrier$flightNumber|$date|$from';
+
+  void applyLive(Map<String, dynamic> j) {
+    if (j['key'] != liveKey) return;
+    departure = j['dep'] ?? departure;
+    arrival = j['arr'] ?? arrival;
+    gate = j['gate'] ?? gate;
+    terminal = j['term'] ?? terminal;
+    status = FlightStatus.values.firstWhere((s) => s.name == j['status'], orElse: () => status);
+    delayMinutes = (j['delay'] as num?)?.toInt() ?? delayMinutes;
+    arrivalDelayMinutes = (j['arrDelay'] as num?)?.toInt() ?? arrivalDelayMinutes;
+    aircraft = j['ac'] ?? aircraft;
+    callsign = j['cs'] ?? callsign;
+    icao24 = j['icao24'] ?? icao24;
+    statusCheckedAt = DateTime.tryParse(j['checked'] ?? '') ?? statusCheckedAt;
   }
 
   /// Same physical flight for the same passenger (to avoid duplicates).
