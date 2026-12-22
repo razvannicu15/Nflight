@@ -17,12 +17,15 @@ adb shell input keyevent HOME; sleep 5
 adb shell am kill $P; sleep 3
 echo "PID after kill: [$(adb shell pidof $P)]"
 python3 tool/ci/seed.py ZZ9 > seed2.json; put seed2.json
-LINE=$(adb shell dumpsys jobscheduler | grep "JOB.*$P\|JOB.*/.*SystemJobService" | grep $P | head -1); echo "$LINE"
-ID=$(echo "$LINE" | sed -E 's/^[^/]*[u0-9a#]+\/([0-9]+):.*/\1/')
 adb logcat -c
-adb shell cmd jobscheduler run -f -n androidx.work.systemjobscheduler $P $ID || true
-sleep 45
-adb logcat -d | grep -iE "WM-|flutter|workmanager|nflight" | grep -v -i dialer | tail -60
+for n in 1 2 3; do
+  ID=$(adb shell dumpsys jobscheduler | grep "JOB.*$P" | head -1 | sed -E 's/^[^/]*[u0-9a#]+\/([0-9]+):.*/\1/')
+  echo "run $n job $ID"
+  adb shell cmd jobscheduler run -f -n androidx.work.systemjobscheduler $P $ID
+  sleep 30
+  adb shell ls $D/nflight.json.live && break
+done
+adb logcat -d | grep -iE "WM-WorkerW|WM-SystemJobS|flutter|BackgroundWorker" | grep -v -i dialer | tail -60
 echo "=== LIVE FILE"; adb shell cat $D/nflight.json.live; echo
 echo "=== MAIN FILE UNCHANGED"; adb shell cat $D/nflight.json | cmp - seed2.json && echo same
 echo "=== NOTIFICATION"; adb shell dumpsys notification --noredact | grep -E "pkg=$P|android.title=|android.text=" | head -20
