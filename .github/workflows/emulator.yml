@@ -29,9 +29,9 @@ jobs:
           arch: x86_64
           script: bash tool/ci/emulator_check.sh > emu.log 2>&1
       - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: emu
-          path: |
-            emu.log
-            *.png
+        run: |
+          cat emu.log
+          sudo apt-get install -y -qq imagemagick >/dev/null 2>&1
+          for f in app shade reopened; do
+            convert $f.png -resize 420x -quality 70 $f.jpg && echo "IMG $f $(base64 -w0 $f.jpg)"
+          done
