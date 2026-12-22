@@ -131,6 +131,14 @@ subprojects {
         'release {\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")');
   });
 
+  // Status bar icon for notifications.
+  for (final f in ['drawable/ic_stat_flight.xml', 'raw/keep.xml']) {
+    final to = File('android/app/src/main/res/$f');
+    if (!Directory('android/app').existsSync()) break;
+    to.parent.createSync(recursive: true);
+    File('tool/android/res/$f').copySync(to.path);
+  }
+
   final kt = File('tool/android/MainActivity.kt');
   final ktDir = Directory('android/app/src/main/kotlin/ro/noraz/nflight');
   if (kt.existsSync() && ktDir.existsSync()) {

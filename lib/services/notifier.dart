@@ -1,3 +1,5 @@
+import 'dart:ui' show Color;
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_10y.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
@@ -21,6 +23,7 @@ class Notifier {
         'Reminders before departure and your boarding pass'),
     importance: Importance.high,
     priority: Priority.high,
+    color: const Color(0xFF2B5CE6),
     category: AndroidNotificationCategory.reminder,
   );
 
@@ -34,7 +37,7 @@ class Notifier {
   static Future<void> _init() async {
     await _plugin.initialize(
       const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher')),
+          android: AndroidInitializationSettings('ic_stat_flight')),
       onDidReceiveNotificationResponse: (r) {
         final id = r.payload;
         if (id != null && id.isNotEmpty) onOpen?.call(id);
